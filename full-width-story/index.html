@@ -21,6 +21,14 @@
             font-weight: 600;
             line-height: 1;
         }
+        .ql-editor .ql-zwj-marker {
+            padding: 0 3px;
+            border-radius: 2px;
+            background: #dceeff;
+            color: #005a9c;
+            font: 600 10px Arial, sans-serif;
+            white-space: nowrap;
+        }
 
         /* -- NEW COMPACT LAYOUT STYLES -- */
         .style-controls-wrapper {
@@ -233,11 +241,34 @@
     <script>
         'use strict';
 
+        const ZERO_WIDTH_JOINER = '\u200D';
+        const Delta = Quill.import('delta');
+
+        class JoinerBlot extends Quill.import('blots/embed') {
+            static blotName = 'zwj';
+            static tagName = 'span';
+            static className = 'ql-zwj-marker';
+
+            static create() {
+                const node = super.create();
+                node.textContent = 'ZWJ';
+                node.title = 'Zero-width joiner';
+                return node;
+            }
+
+            html() {
+                return ZERO_WIDTH_JOINER;
+            }
+        }
+
+        Quill.register(JoinerBlot);
+
         function withJoinerToolbar(toolbar, options) {
             const customToolbar = toolbar.map(group => group.includes('nbsp') ? [...group, 'zwj'] : group);
             return {
                 ...options,
                 customToolbar,
+                customFormats: [...options.customFormats, 'zwj'],
                 additionalModules: {
                     toolbar: {
                         container: customToolbar,
@@ -245,10 +276,10 @@
                             zwj() {
                                 const editor = this.quill;
                                 const range = editor.getSelection();
-                                if (!range || (options.maxLength && editor.getText().length >= options.maxLength)) return;
+                                if (!range || (options.maxLength && editor.getLength() >= options.maxLength)) return;
 
                                 const formats = editor.getFormat(range.index, 0);
-                                editor.insertText(range.index, '\u200D', formats, 'user');
+                                editor.updateContents(new Delta().retain(range.index).insert({ zwj: true }, formats), 'user');
                                 editor.setSelection(range.index + 1, 0, 'user');
                             }
                         }
@@ -262,6 +293,32 @@
             button.textContent = 'ZWJ';
             button.title = 'Insert zero-width joiner';
             button.setAttribute('aria-label', button.title);
+        }
+
+        function setStoryEditorContent(editor, content) {
+            QuillConfigManager.setContent(editor, content);
+            if (!editor.scroll.query('zwj')) return;
+
+            // Restore joiner markers after the shared loader has restored its own embeds.
+            // Delta offsets count those embeds as one character each.
+            const changes = new Delta();
+            let offset = 0;
+            let replacedThrough = 0;
+            for (const { insert, attributes } of editor.getContents().ops) {
+                if (typeof insert !== 'string') {
+                    offset += 1;
+                    continue;
+                }
+
+                for (let index = insert.indexOf(ZERO_WIDTH_JOINER); index !== -1;
+                    index = insert.indexOf(ZERO_WIDTH_JOINER, index + 1)) {
+                    const position = offset + index;
+                    changes.retain(position - replacedThrough).insert({ zwj: true }, attributes).delete(1);
+                    replacedThrough = position + 1;
+                }
+                offset += insert.length;
+            }
+            if (changes.ops.length) editor.updateContents(changes, 'silent');
         }
 
         const moduleConfig = {
@@ -450,7 +507,7 @@
 
                 // Set content if provided
                 if (content && content.trim()) {
-                    QuillConfigManager.setContent(editor, content);
+                    setStoryEditorContent(editor, content);
                 }
 
                 return editor;
@@ -514,6 +571,7 @@
                     'title', 
                     withJoinerToolbar(QuillConfigManager.TOOLBAR_PRESETS.title, {
                         placeholder: 'Enter title...',
+                        customFormats: QuillConfigManager.FORMAT_PRESETS.title,
                         maxLength: moduleConfig.fields.title.maxLength
                     })
                 );
@@ -523,7 +581,8 @@
                     elements.bodyEditor, 
                     'description', 
                     withJoinerToolbar(QuillConfigManager.TOOLBAR_PRESETS.description, {
-                        placeholder: 'Enter body text...'
+                        placeholder: 'Enter body text...',
+                        customFormats: QuillConfigManager.FORMAT_PRESETS.description
                     })
                 );
                 labelJoinerButton(state.editors.bodyText);
@@ -1267,7 +1326,7 @@
                 if (state.editors[key]) {
                     const content = utils.getFieldValue(key);
                     if (content && content.trim()) {
-                        QuillConfigManager.setContent(state.editors[key], content);
+                        setStoryEditorContent(state.editors[key], content);
                     } else {
                         state.editors[key].setText('');
                     }
