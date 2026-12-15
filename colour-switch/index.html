@@ -8,7 +8,7 @@
     <script>window.parent.postMessage({method:"handShake",origin:window.location.origin,payload:{tabs:['htmlblock']}},'*');</script>
 
     <link href="../shared-assets/quill.snow.css" rel="stylesheet">
-    <link rel="stylesheet" href="../shared-assets/customblock-styles.css">
+    <link rel="stylesheet" href="../shared-assets/customblock-styles.css?v=zwj">
     <style>
         body{margin:0;padding:10px;font-family:Arial,sans-serif;background-color:#fff}
         .container{max-width:860px;margin:0 auto;background:#fff;padding:20px;transition:opacity 0.3s ease}
@@ -254,7 +254,7 @@
 
     <script src="../shared-assets/quill.js"></script>
     <script src="../shared-assets/customblock-bundle.js"></script>
-    <script src="../shared-assets/quill-config.js"></script>
+    <script src="../shared-assets/quill-config.js?v=zwj"></script>
     <script>
         'use strict';
 
@@ -560,10 +560,12 @@
                 const editorDiv = itemEl.querySelector('[data-field="productNameEditor"]');
                 if (!editorDiv) return;
                 const editor = new Quill(editorDiv, QuillConfigManager.createConfig('title', {
+                    enableJoiner: true,
                     placeholder: 'e.g. BOLT™ 100 WHITE',
                     customToolbar: titleToolbar,
                     customFormats: titleFormats
                 }));
+                QuillConfigManager.labelJoinerButton(editor);
                 QuillConfigManager.addEmailFormatting(editor);
                 QuillConfigManager.addSpaceCleanupMonitor(editor);
                 QuillConfigManager.addNbspToolbarHandler(editor, 'title', { customToolbar: titleToolbar });
@@ -807,7 +809,7 @@
             const subtitleEditor = await QuillConfigManager.initializeEditor(
                 elements.subtitleEditor,
                 'title',
-                { placeholder: 'Leave blank to omit', maxLength: 120 }
+                { placeholder: 'Leave blank to omit', maxLength: 120, enableJoiner: true }
             );
             subtitleEditor.on('text-change', QuillConfigManager.createUpdateHandler(() => {
                 state.blockData.subtitle = utils.sanitizeHtml(QuillConfigManager.getCleanContent(subtitleEditor, true));
@@ -818,7 +820,7 @@
             const fallbackProductNameEditor = await QuillConfigManager.initializeEditor(
                 elements.fallbackProductNameEditor,
                 'title',
-                { placeholder: 'Leave blank to omit', maxLength: 120 }
+                { placeholder: 'Leave blank to omit', maxLength: 120, enableJoiner: true }
             );
             fallbackProductNameEditor.on('text-change', QuillConfigManager.createUpdateHandler(() => {
                 state.blockData.fallbackProductName = utils.sanitizeHtml(QuillConfigManager.getCleanContent(fallbackProductNameEditor, true));
@@ -829,7 +831,7 @@
             const fallbackSubtitleEditor = await QuillConfigManager.initializeEditor(
                 elements.fallbackSubtitleEditor,
                 'title',
-                { placeholder: 'Leave blank to omit', maxLength: 120 }
+                { placeholder: 'Leave blank to omit', maxLength: 120, enableJoiner: true }
             );
             fallbackSubtitleEditor.on('text-change', QuillConfigManager.createUpdateHandler(() => {
                 state.blockData.fallbackSubtitle = utils.sanitizeHtml(QuillConfigManager.getCleanContent(fallbackSubtitleEditor, true));
