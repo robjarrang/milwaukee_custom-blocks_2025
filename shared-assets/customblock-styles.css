@@ -8,6 +8,15 @@ body{margin:0;padding:20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe U
 .ql-toolbar .ql-linebreak::after{content:'BR'}
 .ql-toolbar :is(.ql-nbsp,.ql-zwj,.ql-linebreak):hover{color:#0074d9}
 
+.ql-editor .ql-zwj-marker {
+    padding: 0 3px;
+    border-radius: 2px;
+    background: #dceeff;
+    color: #005a9c;
+    font: 600 10px Arial, sans-serif;
+    white-space: nowrap;
+}
+
 /* Non-breaking space indicator in editor */
 .ql-editor .ql-nbsp{background:rgba(0,116,217,0.15);border-radius:2px;padding:0 1px;cursor:default;user-select:all;-webkit-user-select:all;position:relative}
 .ql-editor .ql-nbsp::after{content:'';position:absolute;bottom:-1px;left:0;right:0;height:1px;background:#0074d9;opacity:0.4;border-radius:1px}

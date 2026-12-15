@@ -73,6 +73,29 @@
     window.Quill.register(LineBreakBlot, true);
 })();
 
+(function registerJoinerBlot() {
+    if (!window.Quill) return;
+
+    class JoinerBlot extends window.Quill.import('blots/embed') {
+        static blotName = 'zwj';
+        static tagName = 'span';
+        static className = 'ql-zwj-marker';
+
+        static create() {
+            const node = super.create();
+            node.textContent = 'ZWJ';
+            node.title = 'Zero-width joiner';
+            return node;
+        }
+
+        html() {
+            return '\u200D';
+        }
+    }
+
+    window.Quill.register(JoinerBlot);
+})();
+
 class QuillConfigManager {
     static DEFAULT_TIMEOUT = 5000;
     static DEBOUNCE_DELAY = 300;
@@ -155,13 +178,14 @@ class QuillConfigManager {
             maxLength = null,
             customToolbar = null,
             customFormats = null,
-            additionalModules = {}
+            additionalModules = {},
+            enableJoiner = false
         } = options;
 
         const toolbar = customToolbar || this.TOOLBAR_PRESETS[type] || this.TOOLBAR_PRESETS.basic;
         const formats = customFormats || this.FORMAT_PRESETS[type] || this.FORMAT_PRESETS.basic;
 
-        return {
+        const config = {
             ...this.BASE_CONFIG,
             modules: {
                 ...this.BASE_CONFIG.modules,
@@ -171,6 +195,27 @@ class QuillConfigManager {
             formats,
             placeholder
         };
+
+        const toolbarGroups = config.modules.toolbar;
+        if (enableJoiner && Array.isArray(toolbarGroups) && toolbarGroups.some(group => group.includes('nbsp'))) {
+            config.formats = [...formats, 'zwj'];
+            config.modules.toolbar = {
+                container: toolbarGroups.flatMap(group => group.includes('nbsp') ? [group, ['zwj']] : [group]),
+                handlers: {
+                    zwj() {
+                        const editor = this.quill;
+                        const range = editor.getSelection();
+                        if (!range || (maxLength && editor.getLength() >= maxLength)) return;
+
+                        const Delta = window.Quill.import('delta');
+                        const formats = editor.getFormat(range.index, 0);
+                        editor.updateContents(new Delta().retain(range.index).insert({ zwj: true }, formats), 'user');
+                        editor.setSelection(range.index + 1, 0, 'user');
+                    }
+                }
+            };
+        }
+        return config;
     }
 
     /**
@@ -192,6 +237,7 @@ class QuillConfigManager {
         
         try {
             const editor = new window.Quill(element, config);
+            if (options.enableJoiner) this.labelJoinerButton(editor);
             
             // Apply length limiting if specified
             if (options.maxLength) {
@@ -214,6 +260,13 @@ class QuillConfigManager {
         } catch (error) {
             throw new Error(`Failed to initialize Quill editor: ${error.message}`);
         }
+    }
+
+    static labelJoinerButton(editor) {
+        const button = editor.getModule('toolbar')?.container.querySelector('button.ql-zwj');
+        if (!button) return;
+        button.title = 'Insert zero-width joiner';
+        button.setAttribute('aria-label', button.title);
     }
 
     /**
@@ -554,9 +607,37 @@ class QuillConfigManager {
 
             // Step 7: Replace text tokens with actual embed blots
             this._replaceTokensWithEmbeds(editor);
+            this.restoreJoinerMarkers(editor);
         } catch (error) {
             console.warn('Failed to set editor content:', error);
         }
+    }
+
+    static restoreJoinerMarkers(editor) {
+        if (!editor.scroll?.query('zwj')) return;
+
+        // Restore joiner markers after the shared loader has restored its own embeds.
+        // Delta offsets count those embeds as one character each.
+        const joiner = '\u200D';
+        const Delta = window.Quill.import('delta');
+        const changes = new Delta();
+        let offset = 0;
+        let replacedThrough = 0;
+        for (const { insert, attributes } of editor.getContents().ops) {
+            if (typeof insert !== 'string') {
+                offset += 1;
+                continue;
+            }
+
+            for (let index = insert.indexOf(joiner); index !== -1;
+                index = insert.indexOf(joiner, index + 1)) {
+                const position = offset + index;
+                changes.retain(position - replacedThrough).insert({ zwj: true }, attributes).delete(1);
+                replacedThrough = position + 1;
+            }
+            offset += insert.length;
+        }
+        if (changes.ops.length) editor.updateContents(changes, 'silent');
     }
 
     /**

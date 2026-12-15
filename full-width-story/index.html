@@ -10,18 +10,10 @@
     <!-- Quill.js CSS (locally hosted) -->
     <link href="../shared-assets/quill.snow.css" rel="stylesheet">
     <!-- Local assets for fastest loading -->
-    <link rel="stylesheet" href="../shared-assets/customblock-styles.css">
+    <link rel="stylesheet" href="../shared-assets/customblock-styles.css?v=zwj">
     <style>
         body{margin:0;padding:10px;font-family:Arial,sans-serif;background-color:white}.container{max-width:800px;margin:0 auto;background:white;padding:20px;;transition:opacity 0.3s ease}.container.loading{opacity:0.6;pointer-events:none}.field-group{margin-bottom:20px}.field-label{display:block;margin-bottom:5px;font-weight:bold;color:#333;font-size:14px}.field-input{width:100%;padding:8px 12px;border:1px solid #ddd;border-radius:4px;font-size:14px;box-sizing:border-box;transition:border-color 0.3s ease}.field-input:focus{outline:none;border-color:#0074d9;box-shadow:0 0 0 2px rgba(0,116,217,0.2)}.field-input.error{border-color:#ff0000}.field-error{color:#ff0000;font-size:12px;margin-top:4px;display:none}.field-input.error + .field-error{display:block}.option-selector{display:flex;gap:10px}.option-button{flex:1;padding:8px;text-align:center;border:2px solid #ddd;border-radius:4px;cursor:pointer;transition:all .2s ease}.option-button:hover{border-color:#0074d9;background-color:#f0f8ff}.option-button.selected{border-color:#0074d9;background-color:#0074d9;color:white}.toggle-container{display:flex;align-items:center;gap:10px;margin-bottom:15px}.toggle-switch{position:relative;display:inline-block;width:48px;height:24px}.toggle-switch input{opacity:0;width:0;height:0}.toggle-slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background-color:#ccc;transition:.3s;border-radius:24px}.toggle-slider:before{position:absolute;content:"";height:18px;width:18px;left:3px;bottom:3px;background-color:white;transition:.3s;border-radius:50%}input:checked + .toggle-slider{background-color:#0074d9}input:checked + .toggle-slider:before{transform:translateX(24px)}.disabled-field{opacity:0.5;pointer-events:none}.quill-container{background:white;border:1px solid #ddd;border-radius:4px}.ql-toolbar{border:none;border-bottom:1px solid #ddd;border-radius:4px 4px 0 0}.ql-container{border:none;border-radius:0 0 4px 4px;font-size:14px}.ql-editor{min-height:80px;padding:12px}.limited-toolbar .ql-editor{min-height:40px}.section-divider{margin:30px 0;border-top:2px solid #eee;padding-top:20px}.section-title{font-size:16px;font-weight:bold;color:#333;margin-bottom:15px}.loading-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,0.9);display:none;align-items:center;justify-content:center;z-index:9999}.loading-overlay.show{display:flex}.loading-spinner{border:3px solid #f3f3f3;border-top:3px solid #0074d9;border-radius:50%;width:40px;height:40px;animation:spin 1s linear infinite}@keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}.error-banner{background-color:#fee;border:1px solid #fcc;color:#c00;padding:10px;margin-bottom:20px;border-radius:4px;display:none}.error-banner.show{display:block}
         .option-button svg { display: block; margin: 0 auto; fill: currentColor; }
-        .ql-editor .ql-zwj-marker {
-            padding: 0 3px;
-            border-radius: 2px;
-            background: #dceeff;
-            color: #005a9c;
-            font: 600 10px Arial, sans-serif;
-            white-space: nowrap;
-        }
 
         /* -- NEW COMPACT LAYOUT STYLES -- */
         .style-controls-wrapper {
@@ -230,88 +222,9 @@
     <script src="../shared-assets/quill.js"></script>
     <!-- Local bundle for fastest loading -->
     <script src="../shared-assets/customblock-bundle.js"></script>
-    <script src="../shared-assets/quill-config.js"></script>
+    <script src="../shared-assets/quill-config.js?v=zwj"></script>
     <script>
         'use strict';
-
-        const ZERO_WIDTH_JOINER = '\u200D';
-        const Delta = Quill.import('delta');
-
-        class JoinerBlot extends Quill.import('blots/embed') {
-            static blotName = 'zwj';
-            static tagName = 'span';
-            static className = 'ql-zwj-marker';
-
-            static create() {
-                const node = super.create();
-                node.textContent = 'ZWJ';
-                node.title = 'Zero-width joiner';
-                return node;
-            }
-
-            html() {
-                return ZERO_WIDTH_JOINER;
-            }
-        }
-
-        Quill.register(JoinerBlot);
-
-        function withJoinerToolbar(toolbar, options) {
-            const customToolbar = toolbar.flatMap(group => group.includes('nbsp') ? [group, ['zwj']] : [group]);
-            return {
-                ...options,
-                customToolbar,
-                customFormats: [...options.customFormats, 'zwj'],
-                additionalModules: {
-                    toolbar: {
-                        container: customToolbar,
-                        handlers: {
-                            zwj() {
-                                const editor = this.quill;
-                                const range = editor.getSelection();
-                                if (!range || (options.maxLength && editor.getLength() >= options.maxLength)) return;
-
-                                const formats = editor.getFormat(range.index, 0);
-                                editor.updateContents(new Delta().retain(range.index).insert({ zwj: true }, formats), 'user');
-                                editor.setSelection(range.index + 1, 0, 'user');
-                            }
-                        }
-                    }
-                }
-            };
-        }
-
-        function labelJoinerButton(editor) {
-            const button = editor.getModule('toolbar').container.querySelector('button.ql-zwj');
-            button.title = 'Insert zero-width joiner';
-            button.setAttribute('aria-label', button.title);
-        }
-
-        function setStoryEditorContent(editor, content) {
-            QuillConfigManager.setContent(editor, content);
-            if (!editor.scroll.query('zwj')) return;
-
-            // Restore joiner markers after the shared loader has restored its own embeds.
-            // Delta offsets count those embeds as one character each.
-            const changes = new Delta();
-            let offset = 0;
-            let replacedThrough = 0;
-            for (const { insert, attributes } of editor.getContents().ops) {
-                if (typeof insert !== 'string') {
-                    offset += 1;
-                    continue;
-                }
-
-                for (let index = insert.indexOf(ZERO_WIDTH_JOINER); index !== -1;
-                    index = insert.indexOf(ZERO_WIDTH_JOINER, index + 1)) {
-                    const position = offset + index;
-                    changes.retain(position - replacedThrough).insert({ zwj: true }, attributes).delete(1);
-                    replacedThrough = position + 1;
-                }
-                offset += insert.length;
-            }
-            if (changes.ops.length) editor.updateContents(changes, 'silent');
-        }
 
         const moduleConfig = {
             name: 'Full Width Story',
@@ -473,12 +386,14 @@
 
             createChecklistEditor(container, id, content = '') {
                 const toolbar = [['bold', { 'script': 'super' }], ['link'], ['nbsp'], ['linebreak']];
-                const options = withJoinerToolbar(toolbar, {
+                const options = {
+                    enableJoiner: true,
+                    customToolbar: toolbar,
                     placeholder: 'List item text...',
                     customFormats: ['bold', 'script', 'link', 'nbsp', 'linebreak']
-                });
+                };
                 const editor = new Quill(container, QuillConfigManager.createConfig('description', options));
-                labelJoinerButton(editor);
+                QuillConfigManager.labelJoinerButton(editor);
 
                 // Apply QuillConfigManager post-init handlers
                 QuillConfigManager.addEmailFormatting(editor);
@@ -499,7 +414,7 @@
 
                 // Set content if provided
                 if (content && content.trim()) {
-                    setStoryEditorContent(editor, content);
+                    QuillConfigManager.setContent(editor, content);
                 }
 
                 return editor;
@@ -561,23 +476,21 @@
                 state.editors.title = await QuillConfigManager.initializeEditor(
                     elements.titleEditor, 
                     'title', 
-                    withJoinerToolbar(QuillConfigManager.TOOLBAR_PRESETS.title, {
+                    {
+                        enableJoiner: true,
                         placeholder: 'Enter title...',
-                        customFormats: QuillConfigManager.FORMAT_PRESETS.title,
                         maxLength: moduleConfig.fields.title.maxLength
-                    })
+                    }
                 );
-                labelJoinerButton(state.editors.title);
 
                 state.editors.bodyText = await QuillConfigManager.initializeEditor(
                     elements.bodyEditor, 
                     'description', 
-                    withJoinerToolbar(QuillConfigManager.TOOLBAR_PRESETS.description, {
-                        placeholder: 'Enter body text...',
-                        customFormats: QuillConfigManager.FORMAT_PRESETS.description
-                    })
+                    {
+                        enableJoiner: true,
+                        placeholder: 'Enter body text...'
+                    }
                 );
-                labelJoinerButton(state.editors.bodyText);
 
                 state.editors.buttonText = await QuillConfigManager.initializeEditor(
                     elements.buttonTextEditor, 
@@ -1318,7 +1231,7 @@
                 if (state.editors[key]) {
                     const content = utils.getFieldValue(key);
                     if (content && content.trim()) {
-                        setStoryEditorContent(state.editors[key], content);
+                        QuillConfigManager.setContent(state.editors[key], content);
                     } else {
                         state.editors[key].setText('');
                     }
