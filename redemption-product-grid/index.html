@@ -14,23 +14,34 @@
         .ql-toolbar.ql-snow .ql-formats { margin-right: 6px; }
         .row { border: 1px solid #ddd; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
         .controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-        .controls strong { margin-right: auto; }
-        .products { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 6px; margin: 10px 0; }
+        .row.selected { border-color: #0074d9; }
+        .count, #position { margin-left: auto; font-size: 13px; color: #555; font-weight: 400; }
+        .products { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 6px; margin-top: 8px; }
         button { font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid #bbb; background: white; color: #333; border-radius: 4px; cursor: pointer; }
         button:hover:enabled { border-color: #0074d9; }
         button:disabled { opacity: .45; cursor: default; }
-        .products button { overflow-wrap: anywhere; padding: 10px 4px; }
+        .products button { padding: 9px 4px; }
+        .product-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .url-warning { display: block; color: #ac0021; font-size: 12px; overflow-wrap: anywhere; }
         button[aria-pressed="true"] { color: #0059a8; border-color: #0074d9; background: #eaf5ff; font-weight: 600; }
         .controls[hidden] { display: none; }
-        #addProduct { color: white; background: #0074d9; border-color: #0074d9; font-weight: 600; }
-        dialog { border: 1px solid #ddd; border-radius: 8px; max-width: 80%; }
+        #addProduct, #addProduct[hidden] + #addRow { color: white; background: #0074d9; border-color: #0074d9; font-weight: 600; }
+        .actions { margin-top: 8px; }
+        .actions button { border-color: transparent; padding: 4px; }
+        .actions .remove { margin-left: auto; }
+        dialog { border: 1px solid #ddd; border-radius: 8px; max-width: 80%; overflow-wrap: anywhere; }
         dialog::backdrop { background: #0005; }
         .remove, #error, .field-error { color: #ac0021; }
         .field-error { font-size: 13px; }
         .field-input[aria-invalid=true] { border-color: #ac0021; }
         .field-label { margin-top: 14px; }
+        .section-divider { margin: 20px 0; padding-top: 20px; }
+        .section-title { flex-wrap: wrap; margin: 20px 0 0; }
         #selection { margin-top: 16px; }
-        #productControls { margin-bottom: 12px; }
+        @media (max-width: 350px) {
+            .actions { gap: 3px; }
+            .actions button { padding: 5px 2px; font-size: 12px; }
+        }
     </style>
 </head>
 <body>
@@ -44,15 +55,20 @@
         <section class="section-divider">
             <div id="rows"></div>
             <div class="controls">
-                <button id="addProduct">Add product to row 1</button>
-                <button id="addRow">Add row</button>
+                <button id="addProduct">+ Add product to row 1</button>
+                <button id="addRow">+ Add row</button>
             </div>
-            <h3 id="selection" class="section-title" aria-live="polite"></h3>
-            <div class="controls" id="productControls">
-                <button id="earlier">Move earlier</button>
-                <button id="later">Move later</button>
+            <h3 id="selection" class="section-title">Product details <span id="position" aria-live="polite"></span></h3>
+            <div class="controls actions" id="productControls">
+                <button id="earlier">← Move left</button>
+                <button id="later">Move right →</button>
                 <button class="remove" id="removeProduct">Remove product</button>
             </div>
+            <div class="field-label" id="titleLabel">Product title</div>
+            <div id="titleEditor"></div>
+            <label class="field-label" for="code">Model code</label>
+            <input class="field-input" id="code">
+            <h3 class="section-title">Product image</h3>
             <label class="field-label" for="image">Image URL</label>
             <input class="field-input" id="image" type="url" aria-describedby="imageError">
             <div id="imageError" class="field-error" hidden>Enter a valid image URL.</div>
@@ -61,13 +77,10 @@
             <label class="field-label" for="link">Image link (optional)</label>
             <input class="field-input" id="link" type="url" aria-describedby="linkError">
             <div id="linkError" class="field-error" hidden>Enter a valid destination URL or leave blank.</div>
-            <div class="field-label" id="titleLabel">Product title</div>
-            <div id="titleEditor"></div>
-            <label class="field-label" for="code">Model code</label>
-            <input class="field-input" id="code">
+            <h3 class="section-title">Redemption details</h3>
             <label class="field-label" for="label">Purchase label</label>
             <input class="field-input" id="label">
-            <label class="field-label" for="amount">Spend threshold including currency</label>
+            <label class="field-label" for="amount">Spend amount (including currency)</label>
             <input class="field-input" id="amount">
             <label class="field-label" for="tax">Tax note</label>
             <input class="field-input" id="tax">
@@ -87,11 +100,14 @@
     <section class="row">
         <div class="controls">
             <strong></strong>
-            <button data-action="up">Up</button>
-            <button data-action="down">Down</button>
-            <button data-action="remove" class="remove">Remove row</button>
+            <span class="count"></span>
         </div>
         <div class="products"></div>
+        <div class="controls actions">
+            <button data-action="up">↑ Move up</button>
+            <button data-action="down">↓ Move down</button>
+            <button data-action="remove" class="remove">Remove row</button>
+        </div>
     </section>
 </template>
 <script src="../shared-assets/quill.js"></script>
@@ -212,11 +228,52 @@
         return state.rows[state.row][state.product];
     }
 
+    function newProduct() {
+        const { label, tax } = currentProduct();
+        return { ...moduleConfig.product, code: '', label, tax };
+    }
+
+    function productName(product, position) {
+        if (product.code.trim()) return product.code.trim();
+        // Read rich text in an inert template so line breaks separate words.
+        const template = document.createElement('template');
+        template.innerHTML = product.title.replace(/<br\b[^>]*>/gi, ' ');
+        const title = template.content.textContent.replace(/\s+/g, ' ').trim();
+        return title && title !== moduleConfig.product.title ? title : 'Product ' + (position + 1);
+    }
+
+    function invalidUrl(key, value) {
+        return !(key === 'link' && !value.trim()) && !validUrl(value);
+    }
+
     function validate(input) {
         if (input.type !== 'url') return;
-        const invalid = !(input.id === 'link' && !input.value.trim()) && !validUrl(input.value);
+        const invalid = invalidUrl(input.id, input.value);
         input.setAttribute('aria-invalid', String(invalid));
         byId(input.id + 'Error').hidden = !invalid;
+    }
+
+    function updateButton(button, product, position) {
+        const name = productName(product, position);
+        const label = document.createElement('span');
+        label.className = 'product-name';
+        label.textContent = name;
+        button.replaceChildren(label);
+        button.title = name;
+        if (invalidUrl('image', product.image) || invalidUrl('link', product.link)) {
+            const warning = document.createElement('span');
+            warning.className = 'url-warning';
+            warning.textContent = 'Check URL';
+            button.append(warning);
+        }
+    }
+
+    function selectedButton() {
+        return byId('rows').querySelector('[aria-pressed="true"]');
+    }
+
+    function refreshProduct() {
+        if (!byId('rows').hidden) updateButton(selectedButton(), currentProduct(), state.product);
     }
 
     function renderRows() {
@@ -226,14 +283,16 @@
         state.rows.forEach((products, index) => {
             const row = byId('rowTemplate').content.firstElementChild.cloneNode(true);
             row.dataset.row = index;
-            row.querySelector('.controls').hidden = singleRow;
+            row.classList.toggle('selected', index === state.row);
+            row.querySelector('.actions').hidden = singleRow || index !== state.row;
             row.querySelector('strong').textContent = 'Row ' + (index + 1);
+            row.querySelector('.count').textContent = `${products.length} of ${moduleConfig.maxProducts} products`;
             row.querySelector('[data-action=up]').disabled = index === 0;
             row.querySelector('[data-action=down]').disabled = index === state.rows.length - 1;
             products.forEach((product, position) => {
                 const button = document.createElement('button');
                 button.dataset.product = position;
-                button.textContent = product.code || 'Product ' + (position + 1);
+                updateButton(button, product, position);
                 button.setAttribute('aria-pressed', String(index === state.row && position === state.product));
                 row.querySelector('.products').append(button);
             });
@@ -247,10 +306,10 @@
         state.product = position;
         renderRows();
         const product = currentProduct();
-        byId('selection').textContent = `Row ${row + 1} · Product ${position + 1}`;
+        byId('position').textContent = byId('rows').hidden ? '' : `Row ${row + 1} · Product ${position + 1}`;
         const full = state.rows[row].length >= moduleConfig.maxProducts;
-        byId('addProduct').disabled = full;
-        byId('addProduct').textContent = full ? `Row ${row + 1} is full` : `Add product to row ${row + 1}`;
+        byId('addProduct').hidden = full;
+        byId('addProduct').textContent = `+ Add product to row ${row + 1}`;
         byId('productControls').hidden = state.rows[row].length === 1;
         byId('earlier').disabled = position === 0;
         byId('later').disabled = position === state.rows[row].length - 1;
@@ -281,26 +340,36 @@
         const products = state.rows[index];
         if (button.dataset.product !== undefined) {
             selectProduct(index, Number(button.dataset.product));
+            selectedButton().focus({ preventScroll: true });
             return;
         }
+        const selectedRow = state.rows[state.row];
         const action = button.dataset.action;
         if (action === 'remove') {
-            if (state.rows.length === 1 || !await confirmRemoval('Remove this row and all its products?')) return;
+            const count = products.length;
+            const question = `Remove Row ${index + 1} and its ${count === 1 ? 'product' : count + ' products'}?`;
+            if (state.rows.length === 1 || !await confirmRemoval(question)) return;
             state.rows.splice(index, 1);
-            selectProduct(Math.min(index, state.rows.length - 1), 0);
         } else {
             const target = index + (action === 'up' ? -1 : 1);
             state.rows.splice(index, 1);
             state.rows.splice(target, 0, products);
-            selectProduct(target, state.row === index ? state.product : 0);
         }
+        const selectedIndex = state.rows.indexOf(selectedRow);
+        if (selectedIndex === -1) selectProduct(Math.min(index, state.rows.length - 1), 0);
+        else selectProduct(selectedIndex, state.product);
+        if (byId('rows').hidden) byId('addRow').focus();
+        else selectedButton().focus();
         publish();
     }
 
     async function changeProduct(action) {
         const products = state.rows[state.row];
         const index = state.product;
-        if (action === 'removeProduct' && !await confirmRemoval('Remove this product?')) return;
+        if (action === 'removeProduct') {
+            const name = productName(products[index], index);
+            if (!await confirmRemoval(`Remove “${name}” from Row ${state.row + 1}?`)) return;
+        }
         const [product] = products.splice(index, 1);
         let target = Math.min(index, products.length - 1);
         if (action !== 'removeProduct') {
@@ -308,6 +377,8 @@
             products.splice(target, 0, product);
         }
         selectProduct(state.row, target);
+        if (byId('productControls').hidden) byId('addProduct').focus();
+        else if (byId(action).disabled) selectedButton().focus();
         publish();
     }
 
@@ -316,13 +387,13 @@
         byId('addProduct').addEventListener('click', () => {
             const products = state.rows[state.row];
             if (products.length >= moduleConfig.maxProducts) return;
-            const previous = products[products.length - 1];
-            products.push({ ...moduleConfig.product, code: '', label: previous.label, tax: previous.tax });
+            products.push(newProduct());
             selectProduct(state.row, products.length - 1);
+            if (byId('addProduct').hidden) selectedButton().focus();
             publish();
         });
         byId('addRow').addEventListener('click', () => {
-            state.rows.push([{ ...moduleConfig.product, code: '' }]);
+            state.rows.push([newProduct()]);
             selectProduct(state.rows.length - 1, 0);
             publish();
         });
@@ -333,7 +404,7 @@
             input.addEventListener('input', () => {
                 currentProduct()[input.id] = input.value;
                 validate(input);
-                if (input.id === 'code') renderRows();
+                if (input.id === 'code' || input.type === 'url') refreshProduct();
                 scheduleUpdate();
             });
         }
@@ -343,7 +414,10 @@
                 if (source !== 'user') return;
                 const html = editor.getLength() === 1 ? '' : QuillConfigManager.getCleanContent(editor);
                 if (key === 'heading') state.heading = html;
-                else currentProduct().title = html;
+                else {
+                    currentProduct().title = html;
+                    refreshProduct();
+                }
                 scheduleUpdate();
             });
         }
