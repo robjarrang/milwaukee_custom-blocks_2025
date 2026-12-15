@@ -21,7 +21,8 @@
         button:disabled { opacity: .45; cursor: default; }
         .products button { overflow-wrap: anywhere; padding: 10px 4px; }
         button[aria-pressed="true"] { color: #0059a8; border-color: #0074d9; background: #eaf5ff; font-weight: 600; }
-        #addRow { color: white; background: #0074d9; border-color: #0074d9; font-weight: 600; }
+        .controls[hidden] { display: none; }
+        #addProduct { color: white; background: #0074d9; border-color: #0074d9; font-weight: 600; }
         dialog { border: 1px solid #ddd; border-radius: 8px; max-width: 80%; }
         dialog::backdrop { background: #0005; }
         .remove, #error, .field-error { color: #ac0021; }
@@ -39,10 +40,12 @@
     <div id="editor" hidden>
         <div class="field-label" id="headingLabel">Heading (optional)</div>
         <div id="headingEditor"></div>
-        <h3 class="section-title">Product rows</h3>
-        <div id="rows"></div>
-        <button id="addRow">Add row</button>
         <section class="section-divider">
+            <div id="rows"></div>
+            <div class="controls">
+                <button id="addProduct">Add product to row 1</button>
+                <button id="addRow">Add row</button>
+            </div>
             <h3 id="selection" class="section-title" aria-live="polite"></h3>
             <div class="controls" id="productControls">
                 <button id="earlier">Move earlier</button>
@@ -88,7 +91,6 @@
             <button data-action="remove" class="remove">Remove row</button>
         </div>
         <div class="products"></div>
-        <button data-action="add">Add product</button>
     </section>
 </template>
 <script src="../shared-assets/quill.js"></script>
@@ -115,16 +117,6 @@
     const state = { rows: [], heading: '', row: 0, product: 0, ready: false, timer: null };
     const byId = id => document.getElementById(id);
     const inputs = Array.from(document.querySelectorAll('.field-input'));
-
-    function exampleRows() {
-        const products = [1, 2, 3, 4, 5].map(number => ({
-            ...moduleConfig.product,
-            title: 'Product ' + number,
-            code: 'MODEL ' + number,
-            amount: '€' + number * 500
-        }));
-        return [products.slice(0, 3), products.slice(3)];
-    }
 
     function escapeHtml(value) {
         return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -227,17 +219,16 @@
     }
 
     function renderRows() {
+        const singleRow = state.rows.length === 1;
+        byId('rows').hidden = singleRow && state.rows[0].length === 1;
         const fragment = document.createDocumentFragment();
         state.rows.forEach((products, index) => {
             const row = byId('rowTemplate').content.firstElementChild.cloneNode(true);
             row.dataset.row = index;
+            row.querySelector('.controls').hidden = singleRow;
             row.querySelector('strong').textContent = 'Row ' + (index + 1);
             row.querySelector('[data-action=up]').disabled = index === 0;
             row.querySelector('[data-action=down]').disabled = index === state.rows.length - 1;
-            row.querySelector('[data-action=remove]').disabled = state.rows.length === 1;
-            const add = row.querySelector('[data-action=add]');
-            add.disabled = products.length >= moduleConfig.maxProducts;
-            add.textContent = add.disabled ? '3 of 3 products' : 'Add product';
             products.forEach((product, position) => {
                 const button = document.createElement('button');
                 button.dataset.product = position;
@@ -256,9 +247,12 @@
         renderRows();
         const product = currentProduct();
         byId('selection').textContent = `Row ${row + 1} · Product ${position + 1}`;
+        const full = state.rows[row].length >= moduleConfig.maxProducts;
+        byId('addProduct').disabled = full;
+        byId('addProduct').textContent = full ? `Row ${row + 1} is full` : `Add product to row ${row + 1}`;
+        byId('productControls').hidden = state.rows[row].length === 1;
         byId('earlier').disabled = position === 0;
         byId('later').disabled = position === state.rows[row].length - 1;
-        byId('removeProduct').disabled = state.rows[row].length === 1;
         for (const input of inputs) {
             input.value = product[input.id];
             validate(input);
@@ -289,12 +283,7 @@
             return;
         }
         const action = button.dataset.action;
-        if (action === 'add') {
-            if (products.length >= moduleConfig.maxProducts) return;
-            const previous = products[products.length - 1];
-            products.push({ ...moduleConfig.product, code: '', label: previous.label, tax: previous.tax });
-            selectProduct(index, products.length - 1);
-        } else if (action === 'remove') {
+        if (action === 'remove') {
             if (state.rows.length === 1 || !await confirmRemoval('Remove this row and all its products?')) return;
             state.rows.splice(index, 1);
             selectProduct(Math.min(index, state.rows.length - 1), 0);
@@ -323,6 +312,14 @@
 
     function bindControls() {
         byId('rows').addEventListener('click', handleRowClick);
+        byId('addProduct').addEventListener('click', () => {
+            const products = state.rows[state.row];
+            if (products.length >= moduleConfig.maxProducts) return;
+            const previous = products[products.length - 1];
+            products.push({ ...moduleConfig.product, code: '', label: previous.label, tax: previous.tax });
+            selectProduct(state.row, products.length - 1);
+            publish();
+        });
         byId('addRow').addEventListener('click', () => {
             state.rows.push([{ ...moduleConfig.product, code: '' }]);
             selectProduct(state.rows.length - 1, 0);
@@ -353,7 +350,7 @@
 
     function loadData(data) {
         try {
-            state.rows = data?.rows ?? exampleRows();
+            state.rows = data?.rows ?? [[{ ...moduleConfig.product, code: '' }]];
             if (!Array.isArray(state.rows) || !state.rows.length || state.rows.some(row =>
                 !Array.isArray(row) || !row.length || row.length > moduleConfig.maxProducts)) {
                 throw new Error('Unable to load the saved grid. Each row must contain one to three products.');
