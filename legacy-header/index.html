@@ -139,6 +139,10 @@
                     <input type="number" id="customImageWidth" class="field-input" min="20" max="580" step="4" placeholder="100">
                 </div>
             </div>
+            <div class="field-group" id="badgeHeightGroup">
+                <label class="field-label" for="badgeHeight">Badge Image Height (optional, px)</label>
+                <input type="number" id="badgeHeight" class="field-input" min="1" step="1" placeholder="Leave blank for auto. Set only to resolve Outlook height issues.">
+            </div>
         </div>
 
     </div>
@@ -170,6 +174,7 @@
             name: 'Legacy Header',
             fields: {
                 showBadge: { type: 'text', defaultValue: 'true' },
+                badgeHeight: { type: 'text', defaultValue: '' },
                 badgeType: { type: 'text', defaultValue: 'dynamic' },
                 customImageUrl: { type: 'url', defaultValue: '' },
                 customLinkUrl: { type: 'url', defaultValue: '' },
@@ -237,6 +242,8 @@
             elements.errorBanner = document.getElementById('errorBanner');
             elements.showBadgeSelector = document.getElementById('showBadgeSelector');
             elements.badgeTypeSelector = document.getElementById('badgeTypeSelector');
+            elements.badgeHeight = document.getElementById('badgeHeight');
+            elements.badgeHeightGroup = document.getElementById('badgeHeightGroup');
             elements.badgeTypeGroup = document.getElementById('badgeTypeGroup');
             elements.customBadgeFieldsGroup = document.getElementById('customBadgeFieldsGroup');
             elements.customImageUrl = document.getElementById('customImageUrl');
@@ -256,6 +263,7 @@
 
         function toggleBadgeTypeVisibility(showBadge) {
             if (elements.badgeTypeGroup) {
+                elements.badgeHeightGroup.style.display = showBadge === 'true' ? 'block' : 'none';
                 elements.badgeTypeGroup.style.display = showBadge === 'true' ? 'block' : 'none';
             }
         }
@@ -695,7 +703,9 @@ ENDIF`;
             const badgeWidth = badgeType === 'custom'
                 ? utils.getFieldValue('customImageWidth') || '100'
                 : badgeWidths.get(badgeType) || '100';
-            const badgeHtml = showBadge === 'true' ? `<!--%%[ IF @ShowBadge == "true" AND NOT Empty(@LogoImageURL) THEN ]%%--><a href="%%=RedirectTo(@LogoLinkURL)=%%" target="_blank"><img alt="${badgeAltText}" src="%%=v(@LogoImageURL)=%%" style="border: none; display: inline-block; height: auto; outline: none; text-decoration: none;" width="${badgeWidth}"></a><!--%%[ ENDIF ]%%-->` : '';
+            const badgeHeight = Number(utils.getFieldValue('badgeHeight'));
+            const heightAttr = Number.isSafeInteger(badgeHeight) && badgeHeight > 0 ? ` height="${badgeHeight}"` : '';
+            const badgeHtml = showBadge === 'true' ? `<!--%%[ IF @ShowBadge == "true" AND NOT Empty(@LogoImageURL) THEN ]%%--><a href="%%=RedirectTo(@LogoLinkURL)=%%" target="_blank"><img alt="${badgeAltText}" src="%%=v(@LogoImageURL)=%%" style="border: none; display: inline-block; height: auto; outline: none; text-decoration: none;" width="${badgeWidth}"${heightAttr}></a><!--%%[ ENDIF ]%%-->` : '';
 
             return `<!-- START .legacy-header -->
 ${ampScript}
@@ -804,6 +814,10 @@ ${badgeHtml}
                 state.eventListeners.push({ element: elements.customImageWidth, event: 'input', handler: widthHandler });
             }
 
+            const heightHandler = utils.debounce(() => updateData('badgeHeight', elements.badgeHeight.value.trim()), moduleConfig.debounceDelay);
+            elements.badgeHeight.addEventListener('input', heightHandler);
+            state.eventListeners.push({ element: elements.badgeHeight, event: 'input', handler: heightHandler });
+
             // Copy/Paste configuration buttons
             const copyConfigBtn = document.getElementById('copyConfigBtn');
             const pasteConfigBtn = document.getElementById('pasteConfigBtn');
@@ -835,6 +849,7 @@ ${badgeHtml}
             // Update Custom badge URL fields
             if (elements.customImageUrl) elements.customImageUrl.value = utils.getFieldValue('customImageUrl') || '';
             if (elements.customLinkUrl) elements.customLinkUrl.value = utils.getFieldValue('customLinkUrl') || '';
+            elements.badgeHeight.value = utils.getFieldValue('badgeHeight') || '';
             if (elements.customImageWidth) elements.customImageWidth.value = utils.getFieldValue('customImageWidth') || '100';
         }
 
